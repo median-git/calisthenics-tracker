@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calisthenics Progress Tracker</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #273549;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-dark: #0284c7;
+      --success: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: #334155;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    header h1 { font-size: 1.15rem; font-weight: 700; color: var(--accent); }
+    nav { display: flex; flex-wrap: wrap; gap: 6px; }
+    nav button { background: transparent; color: var(--muted); border: 1px solid transparent; padding: 7px 12px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+    nav button.active, nav button:hover { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+    main { max-width: 1120px; margin: 20px auto; padding: 0 16px 40px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
+    .stat-num { font-size: 1.8rem; font-weight: 700; color: var(--accent); }
+    .stat-label { font-size: 0.85rem; color: var(--muted); }
+    .badge { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-right: 4px; background: var(--surface-2); color: var(--text); }
+    .badge.mastered { background: rgba(34,197,94,0.2); color: var(--success); }
+    .badge.training { background: rgba(56,189,248,0.2); color: var(--accent); }
+    .badge.core { background: rgba(245,158,11,0.2); color: var(--warn); }
+    .banner { padding: 10px 12px; border-radius: 8px; margin: 10px 0; font-size: 0.85rem; border-left: 4px solid var(--warn); background: rgba(245,158,11,0.12); color: #fde68a; }
+    .banner.High { border-color: var(--danger); background: rgba(239,68,68,0.15); color: #fecaca; }
+    .progress-bar { width: 100%; height: 10px; background: var(--bg); border-radius: 999px; overflow: hidden; margin: 8px 0; }
+    .progress-fill { height: 100%; background: var(--accent); transition: width 0.25s; }
+    .btn { background: var(--accent-dark); color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.85rem; }
+    .btn:hover { opacity: 0.9; }
+    .btn.secondary { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
+    .btn.danger { background: rgba(239,68,68,0.2); border: 1px solid var(--danger); color: #fca5a5; }
+    input, select, textarea { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 8px 10px; border-radius: 6px; margin-top: 4px; margin-bottom: 10px; font-family: inherit; }
+    label { font-size: 0.82rem; color: var(--muted); font-weight: 600; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .row > * { flex: 1; min-width: 140px; }
+    .prog-item { display: flex; align-items: center; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid rgba(51,65,85,0.5); font-size: 0.88rem; }
+    .prog-item input[type=checkbox] { width: auto; margin: 0 8px 0 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); }
+    .pr-tag { color: var(--success); font-weight: 700; }
+    .hidden { display: none; }
+    .toast { position: fixed; bottom: 20px; right: 20px; background: var(--surface-2); border: 1px solid var(--accent); padding: 10px 16px; border-radius: 8px; font-size: 0.9rem; display: none; z-index: 100; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Calisthenics Progress Tracker</h1>
+    <nav>
+      <button data-tab="dashboard" class="active">Dashboard</button>
+      <button data-tab="skills">Skills</button>
+      <button data-tab="log">Quick Log</button>
+      <button data-tab="exercises">Exercises</button>
+      <button data-tab="constraints">Constraints</button>
+      <button data-tab="backup">Backup & Seed</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- DASHBOARD -->
+    <section id="tab-dashboard">
+      <div class="grid-4" id="dash-stats"></div>
+      <div class="grid">
+        <div class="card">
+          <h3>Core Focus Skills</h3>
+          <div id="dash-core-skills" style="margin-top:10px;"></div>
+        </div>
+        <div class="card">
+          <h3>Weekly Session Frequency</h3>
+          <div id="chart-frequency" style="margin-top:10px;"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Recent Logs</h3>
+        <div id="dash-recent-logs" style="overflow-x:auto;"></div>
+      </div>
+    </section>
+
+    <!-- SKILLS -->
+    <section id="tab-skills" class="hidden">
+      <div class="card">
+        <h3>Add New Skill</h3>
+        <form id="form-skill">
+          <div class="row">
+            <div><label>Skill Name</label><input name="name" required placeholder="e.g. Handstand Push-up" /></div>
+            <div><label>Category</label><select name="category"><option>Push</option><option>Pull</option><option>Balance</option><option>Legs</option><option>Core</option></select></div>
+            <div><label>Status</label><select name="status"><option>Training</option><option>Mastered</option><option>Future Goal</option></select></div>
+            <div><label>Priority</label><select name="priority"><option>Core Focus</option><option>Maintenance</option><option>Secondary</option></select></div>
+          </div>
+          <div class="row">
+            <div><label>Metric Type</label><select name="metric_type"><option value="reps">Reps</option><option value="seconds">Seconds</option><option value="weighted">Weighted</option></select></div>
+            <div><label>Current PR</label><input name="current_pr" type="number" step="0.5" value="0" /></div>
+            <div><label>Target Value (optional)</label><input name="target_value" type="number" step="0.5" placeholder="e.g. 8" /></div>
+          </div>
+          <label>Ordered Progressions (comma-separated)</label>
+          <input name="progressions" placeholder="Wall Hold, Elevated Pike, Negatives, Wall HSPU, Freestanding HSPU" />
+          <label>Notes</label><textarea name="notes" rows="2"></textarea>
+          <button class="btn" type="submit">Add Skill</button>
+        </form>
+      </div>
+      <div id="skills-list" class="grid"></div>
+      <div id="trend-card" class="card hidden">
+        <h3 id="trend-title">Skill Trend</h3>
+        <div id="chart-trend"></div>
+      </div>
+    </section>
+
+    <!-- QUICK LOG -->
+    <section id="tab-log" class="hidden">
+      <div class="card">
+        <h3>Quick Workout Session Logger</h3>
+        <div id="log-warning-banner"></div>
+        <form id="form-log">
+          <div class="row">
+            <div><label>Date</label><input name="log_date" type="date" id="log-date" required /></div>
+            <div><label>Skill</label><select name="skill_id" id="log-skill"></select></div>
+            <div><label>Exercise</label><select name="exercise_id" id="log-exercise"></select></div>
+          </div>
+          <div class="row">
+            <div><label>Sets</label><input name="sets" type="number" min="1" value="3" required /></div>
+            <div><label>Reps / Seconds</label><input name="value" type="number" step="0.5" required placeholder="e.g. 5" /></div>
+            <div><label>Added Weight (kg)</label><input name="added_weight" type="number" step="0.5" value="0" /></div>
+            <div><label>RPE (1–10)</label><input name="rpe" type="number" min="1" max="10" step="0.5" placeholder="8" /></div>
+          </div>
+          <label>Session Notes</label><input name="notes" placeholder="Form cues, tempo, fatigue..." />
+          <button class="btn" type="submit">Save Log Entry</button>
+        </form>
+      </div>
+      <div class="card">
+        <h3>All Workout Logs</h3>
+        <div id="all-logs" style="overflow-x:auto;"></div>
+      </div>
+    </section>
+
+    <!-- EXERCISES -->
+    <section id="tab-exercises" class="hidden">
+      <div class="card">
+        <h3>Add Reusable Exercise</h3>
+        <form id="form-exercise">
+          <div class="row">
+            <div><label>Exercise Name</label><input name="name" required placeholder="e.g. Pike Push-up" /></div>
+            <div><label>Metric Type</label><select name="metric_type"><option value="reps">Reps</option><option value="seconds">Seconds</option><option value="weighted">Weighted</option></select></div>
+          </div>
+          <label>Link to Skills (Ctrl/Cmd+Click for multiple)</label>
+          <select name="skill_ids" id="ex-skill-ids" multiple size="3"></select>
+          <label>Notes</label><input name="notes" />
+          <button class="btn" type="submit">Add Exercise</button>
+        </form>
+      </div>
+      <div id="exercises-list" class="grid"></div>
+    </section>
+
+    <!-- CONSTRAINTS -->
+    <section id="tab-constraints" class="hidden">
+      <div class="card">
+        <h3>Add Physical Constraint / Safety Warning</h3>
+        <form id="form-constraint">
+          <div class="row">
+            <div><label>Title</label><input name="title" required placeholder="e.g. Left Shoulder Impingement" /></div>
+            <div><label>Severity</label><select name="severity"><option>Caution</option><option>High</option><option>Info</option></select></div>
+          </div>
+          <div class="row">
+            <div><label>Link to Categories</label><select name="categories" multiple size="3"><option>Push</option><option>Pull</option><option>Balance</option><option>Legs</option><option>Core</option></select></div>
+            <div><label>Link to Specific Skills</label><select name="skill_ids" id="con-skill-ids" multiple size="3"></select></div>
+          </div>
+          <label>Notes</label><textarea name="notes" rows="2"></textarea>
+          <label>Recommended Modifications</label><input name="modifications" placeholder="e.g. Extra warm-up, cap RPE at 8" />
+          <button class="btn" type="submit">Save Constraint</button>
+        </form>
+      </div>
+      <div id="constraints-list"></div>
+    </section>
+
+    <!-- BACKUP & SEED -->
+    <section id="tab-backup" class="hidden">
+      <div class="card">
+        <h3>Backup & Restore</h3>
+        <p style="color:var(--muted); margin-bottom:12px;">All data lives locally in <code>calisthenics.db</code>. Export anytime.</p>
+        <div class="row" style="margin-bottom:16px;">
+          <a class="btn" href="/api/backup/export/json">Export Full JSON</a>
+          <a class="btn secondary" href="/api/backup/export/csv/logs">Export Logs CSV</a>
+          <a class="btn secondary" href="/api/backup/export/csv/skills">Export Skills CSV</a>
+          <a class="btn secondary" href="/api/backup/export/db">Export SQLite DB</a>
+        </div>
+        <label>Restore from JSON Backup</label>
+        <input type="file" id="import-json-file" accept=".json" />
+        <button class="btn secondary" id="btn-import-json">Import JSON Backup</button>
+      </div>
+      <div class="card">
+        <h3>Starter Sample Data</h3>
+        <p style="color:var(--muted); margin-bottom:12px;">Load a sample Handstand Push-up skill, progressions, constraint warning, and logs—or wipe everything cleanly.</p>
+        <div class="row">
+          <button class="btn" id="btn-seed">Load Sample Starter Data</button>
+          <button class="btn danger" id="btn-clear">Clear All Data</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let cachedSkills = [];
+
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      setTimeout(() => (el.style.display = "none"), 2800);
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...opts });
+      return res.json();
+    }
+
+    // Navigation
+    document.querySelectorAll("nav button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        document.querySelectorAll("main > section").forEach(s => s.classList.add("hidden"));
+        document.getElementById("tab-" + btn.dataset.tab).classList.remove("hidden");
+        refreshAll();
+      });
+    });
+
+    function renderBarChart(containerId, items) {
+      const max = Math.max(1, ...items.map(i => i.count));
+      const w = 420, h = 150, barW = 36, gap = 14;
+      let bars = items.map((it, idx) => {
+        const bh = (it.count / max) * 100;
+        const x = 16 + idx * (barW + gap);
+        const y = 120 - bh;
+        return `<rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="4" fill="#38bdf8"/>
+                <text x="${x + barW / 2}" y="${y - 4}" text-anchor="middle" fill="#e2e8f0" font-size="11">${it.count}</text>
+                <text x="${x + barW / 2}" y="140" text-anchor="middle" fill="#94a3b8" font-size="10">${it.label}</text>`;
+      }).join("");
+      document.getElementById(containerId).innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;">${bars}</svg>`;
+    }
+
+    function renderLineChart(containerId, points) {
+      if (!points.length) {
+        document.getElementById(containerId).innerHTML = `<p style="color:var(--muted);">No logs yet for this skill.</p>`;
+        return;
+      }
+      const max = Math.max(1, ...points.map(p => Math.max(p.value, p.added_weight || 0)));
+      const w = 520, h = 160, pad = 28;
+      const coords = points.map((p, i) => {
+        const x = points.length === 1 ? w / 2 : pad + (i / (points.length - 1)) * (w - pad * 2);
+        const val = p.added_weight > 0 ? p.added_weight : p.value;
+        const y = (h - pad) - (val / max) * (h - pad * 2);
+        return { x, y, val, date: p.log_date, is_pr: p.is_pr };
+      });
+      const poly = coords.map(c => `${c.x},${c.y}`).join(" ");
+      const dots = coords.map(c => `<circle cx="${c.x}" cy="${c.y}" r="${c.is_pr ? 5 : 3.5}" fill="${c.is_pr ? '#22c55e' : '#38bdf8'}"/><title>${c.date}: ${c.val}${c.is_pr ? ' (PR)' : ''}</title>`).join("");
+      document.getElementById(containerId).innerHTML = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;">
+        <polyline fill="none" stroke="#38bdf8" stroke-width="2.5" points="${poly}" />${dots}
+      </svg>`;
+    }
+
+    function warningHtml(warnings) {
+      return (warnings || []).map(w => `<div class="banner ${w.severity}"><strong>${w.severity.toUpperCase()}: ${w.title}</strong>${w.modifications ? ' — ' + w.modifications : ''}</div>`).join("");
+    }
+
+    async function refreshAll() {
+      const dash = await api("/api/dashboard");
+      cachedSkills = dash.skills;
+
+      // Dashboard stats
+      document.getElementById("dash-stats").innerHTML = `
+        <div class="card"><div class="stat-num">${dash.stats.total_skills}</div><div class="stat-label">Total Skills</div></div>
+        <div class="card"><div class="stat-num">${dash.stats.training}</div><div class="stat-label">Training</div></div>
+        <div class="card"><div class="stat-num">${dash.stats.mastered}</div><div class="stat-label">Mastered</div></div>
+        <div class="card"><div class="stat-num">${dash.stats.constraints_count}</div><div class="stat-label">Active Constraints</div></div>
+      `;
+
+      document.getElementById("dash-core-skills").innerHTML = dash.core_skills.length
+        ? dash.core_skills.map(s => `
+          <div style="margin-bottom:12px;">
+            <div style="display:flex;justify-content:space-between;"><strong>${s.name}</strong><span>${s.progress_pct}%</span></div>
+            <div class="progress-bar"><div class="progress-fill" style="width:${s.progress_pct}%"></div></div>
+            <div style="font-size:0.8rem;color:var(--muted);">PR: ${s.current_pr} ${s.metric_type} | Last trained: ${s.last_trained_at || 'Never'}</div>
+            ${warningHtml(s.warnings)}
+          </div>`).join("")
+        : `<p style="color:var(--muted);">No Core Focus skills yet. Add one or load sample data in Backup & Seed.</p>`;
+
+      renderBarChart("chart-frequency", dash.weekly_frequency);
+
+      document.getElementById("dash-recent-logs").innerHTML = dash.recent_logs.length
+        ? `<table><thead><tr><th>Date</th><th>Skill</th><th>Exercise</th><th>Sets × Value</th><th>RPE</th><th>Status</th></tr></thead><tbody>` +
+          dash.recent_logs.map(l => `<tr><td>${l.log_date}</td><td>${l.skill_name || '-'}</td><td>${l.exercise_name || '-'}</td><td>${l.sets} × ${l.value}${l.added_weight > 0 ? ' (+' + l.added_weight + 'kg)' : ''}</td><td>${l.rpe || '-'}</td><td>${l.is_pr ? '<span class="pr-tag">PR</span>' : ''}</td></tr>`).join("") +
+          `</tbody></table>`
+        : `<p style="color:var(--muted);padding-top:8px;">No logs recorded yet.</p>`;
+
+      // Populate dropdowns
+      const skillOpts = `<option value="">-- Select Skill --</option>` + cachedSkills.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
+      document.getElementById("log-skill").innerHTML = skillOpts;
+      const multiOpts = cachedSkills.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
+      document.getElementById("ex-skill-ids").innerHTML = multiOpts;
+      document.getElementById("con-skill-ids").innerHTML = multiOpts;
+
+         // Skills cards
+      document.getElementById("skills-list").innerHTML = cachedSkills.map(s => `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:start;">
+            <div>
+              <h3>${s.name}</h3>
+              <span class="badge">${s.category}</span>
+              <span class="badge ${s.status === 'Mastered' ? 'mastered' : 'training'}">${s.status}</span>
+              ${s.priority === 'Core Focus' ? '<span class="badge core">Core Focus</span>' : ''}
+            </div>
+            <button class="btn secondary" onclick="showTrend(${s.id}, '${s.name.replace(/'/g, "\\'")}')">Trend</button>
+          </div>
+          ${warningHtml(s.warnings)}
+          <div style="margin-top:8px;font-size:0.86rem;color:var(--muted);">
+            Auto Progress: <strong>${s.progress_pct}%</strong> | PR: <strong>${s.current_pr}</strong> ${s.target_value ? '/ ' + s.target_value : ''} ${s.metric_type} | Last: ${s.last_trained_at || 'Never'}
+          </div>
+          <div class="progress-bar"><div class="progress-fill" style="width:${s.progress_pct}%"></div></div>
+          <div style="margin-top:10px;">
+            <strong style="font-size:0.82rem;color:var(--muted);">Progressions Tree</strong>
+            ${s.progressions.map(p => `
+              <div class="prog-item">
+                <label style="display:flex;align-items:center;color:var(--text);cursor:pointer;">
+                  <input type="checkbox" ${p.is_completed ? 'checked' : ''} onchange="toggleProg(${p.id})" />
+                  ${p.stage_order}. ${p.title}
+                </label>
+                <button class="btn danger" style="padding:2px 6px;font-size:0.7rem;" onclick="delProg(${p.id})">x</button>
+              </div>`).join("")}
+            <div style="display:flex;gap:6px;margin-top:8px;">
+              <input id="new-prog-${s.id}" placeholder="Add stage..." style="margin:0;" />
+              <button class="btn secondary" onclick="addProg(${s.id})">Add</button>
+            </div>
+          </div>
+          <div style="margin-top:10px;display:flex;justify-content:flex-end;">
+            <button class="btn danger" onclick="delSkill(${s.id})">Delete Skill</button>
+          </div>
+        </div>
+      `).join("");
+
+      // Exercises
+      const exs = await api("/api/exercises");
+      document.getElementById("log-exercise").innerHTML = `<option value="">-- Optional --</option>` + exs.map(e => `<option value="${e.id}">${e.name}</option>`).join("");
+      document.getElementById("exercises-list").innerHTML = exs.map(e => `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;"><strong>${e.name}</strong><button class="btn danger" onclick="delExercise(${e.id})">Delete</button></div>
+          <div style="font-size:0.8rem;color:var(--muted);margin:4px 0;">Metric: ${e.metric_type} | Linked: ${e.linked_skills.map(s => s.name).join(", ") || "None"}</div>
+          <div style="font-size:0.85rem;">${e.notes || ""}</div>
+        </div>`).join("");
+
+      // Constraints
+      const cons = await api("/api/constraints");
+      document.getElementById("constraints-list").innerHTML = cons.map(c => `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;">
+            <strong>${c.title} <span class="badge">${c.severity}</span></strong>
+            <button class="btn danger" onclick="delConstraint(${c.id})">Delete</button>
+          </div>
+          <div style="font-size:0.82rem;color:var(--muted);margin:4px 0;">Applies to: ${c.links.map(l => l.skill_name || l.category).join(", ") || "All"}</div>
+          <div style="font-size:0.86rem;">${c.notes}</div>
+          ${c.modifications ? `<div style="font-size:0.84rem;color:#fde68a;margin-top:4px;">Modification: ${c.modifications}</div>` : ""}
+        </div>`).join("");
+
+      // Logs table
+      const logs = await api("/api/logs");
+      document.getElementById("all-logs").innerHTML = `<table><thead><tr><th>Date</th><th>Skill</th><th>Exercise</th><th>Sets × Value</th><th>Weight</th><th>RPE</th><th>PR</th><th>Notes</th><th></th></tr></thead><tbody>` +
+        logs.map(l => `<tr><td>${l.log_date}</td><td>${l.skill_name || '-'}</td><td>${l.exercise_name || '-'}</td><td>${l.sets} × ${l.value}</td><td>${l.added_weight || 0}</td><td>${l.rpe || '-'}</td><td>${l.is_pr ? '<span class="pr-tag">PR</span>' : ''}</td><td>${l.notes || ''}</td><td><button class="btn danger" style="padding:2px 6px;" onclick="delLog(${l.id})">x</button></td></tr>`).join("") +
+        `</tbody></table>`;
+    }
+
+    // Dynamic warning banner on quick log skill select
+    document.getElementById("log-skill").addEventListener("change", (e) => {
+      const s = cachedSkills.find(x => String(x.id) === e.target.value);
+      document.getElementById("log-warning-banner").innerHTML = s ? warningHtml(s.warnings) : "";
+    });
+
+    async function showTrend(id, name) {
+      const pts = await api(`/api/skills/${id}/trend`);
+      document.getElementById("trend-card").classList.remove("hidden");
+      document.getElementById("trend-title").textContent = `${name} — Trend Over Time (Green dots = PR)`;
+      renderLineChart("chart-trend", pts);
+    }
+
+    async function toggleProg(id) { await api(`/api/progressions/${id}/toggle`, { method: "POST" }); refreshAll(); }
+    async function delProg(id) { await api(`/api/progressions/${id}`, { method: "DELETE" }); refreshAll(); }
+    async function addProg(skillId) {
+      const input = document.getElementById(`new-prog-${skillId}`);
+      if (!input.value.trim()) return;
+      await api(`/api/skills/${skillId}/progressions`, { method: "POST", body: JSON.stringify({ title: input.value }) });
+      refreshAll();
+    }
+    async function delSkill(id) { await api(`/api/skills/${id}`, { method: "DELETE" }); refreshAll(); }
+    async function delExercise(id) { await api(`/api/exercises/${id}`, { method: "DELETE" }); refreshAll(); }
+    async function delConstraint(id) { await api(`/api/constraints/${id}`, { method: "DELETE" }); refreshAll(); }
+    async function delLog(id) { await api(`/api/logs/${id}`, { method: "DELETE" }); refreshAll(); }
+
+    document.getElementById("form-skill").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const data = Object.fromEntries(fd.entries());
+      data.progressions = (data.progressions || "").split(",").map(s => s.trim()).filter(Boolean);
+      await api("/api/skills", { method: "POST", body: JSON.stringify(data) });
+      e.target.reset();
+      toast("Skill added!");
+      refreshAll();
+    });
+
+    document.getElementById("form-log").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const data = Object.fromEntries(new FormData(e.target).entries());
+      const res = await api("/api/logs", { method: "POST", body: JSON.stringify(data) });
+      toast(res.is_pr ? "Workout logged — NEW PR!" : "Workout logged!");
+      e.target.reset();
+      document.getElementById("log-date").valueAsDate = new Date();
+      refreshAll();
+    });
+
+    document.getElementById("form-exercise").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const data = Object.fromEntries(fd.entries());
+      data.skill_ids = Array.from(document.getElementById("ex-skill-ids").selectedOptions).map(o => o.value);
+      await api("/api/exercises", { method: "POST", body: JSON.stringify(data) });
+      e.target.reset();
+      toast("Exercise saved!");
+      refreshAll();
+    });
+
+    document.getElementById("form-constraint").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const data = Object.fromEntries(fd.entries());
+      data.categories = fd.getAll("categories");
+      data.skill_ids = Array.from(document.getElementById("con-skill-ids").selectedOptions).map(o => o.value);
+      await api("/api/constraints", { method: "POST", body: JSON.stringify(data) });
+      e.target.reset();
+      toast("Constraint saved!");
+      refreshAll();
+    });
+
+    document.getElementById("btn-import-json").addEventListener("click", async () => {
+      const file = document.getElementById("import-json-file").files[0];
+      if (!file) return toast("Select a JSON file first.");
+      const text = await file.text();
+      await api("/api/backup/import/json", { method: "POST", body: text });
+      toast("Backup restored!");
+      refreshAll();
+    });
+
+    document.getElementById("btn-seed").addEventListener("click", async () => {
+      const res = await api("/api/seed", { method: "POST" });
+      toast(res.seeded ? "Sample data loaded!" : (res.message || "Already has data."));
+      refreshAll();
+    });
+
+    document.getElementById("btn-clear").addEventListener("click", async () => {
+      if (!confirm("Clear ALL skills, logs, exercises, and constraints?")) return;
+      await api("/api/clear", { method: "POST" });
+      toast("All data cleared.");
+      refreshAll();
+    });
+
+    document.getElementById("log-date").valueAsDate = new Date();
+    refreshAll();
+  </script>
+</body>
+</html>
