@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calisthenics Progress Tracker</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --floor: #dde1dc; --panel: #f8f8f4; --panel2: #eef0ea; --ink: #121b26; --mute: #566170; --line: #c5cac2;
+  --accent: #1f3fe0; --accent-ink: #ffffff;
+  --train: #b84a05; --train-bg: #fde8d8; --master: #0a7550; --master-bg: #d8f2e6;
+  --warn: #a8221a; --warn-bg: #fde4e1;
+  --head: "Bahnschrift", "Barlow Condensed", "Roboto Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --floor: #0f1318; --panel: #171d25; --panel2: #1e2631; --ink: #e8ecf1; --mute: #8b96a5; --line: #2a323d;
+    --accent: #93a5ff; --accent-ink: #0f1318;
+    --train: #ff9a52; --train-bg: #3a2414; --master: #4fd99b; --master-bg: #113024;
+    --warn: #ff8478; --warn-bg: #3b1a17;
+  }
+}
+* { box-sizing: border-box; }
+html { background: var(--floor); }
+body { margin: 0; font: 15px/1.45 var(--body); color: var(--ink); background: var(--floor); }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- top bar ---------- */
+.topbar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px;
+  padding: 12px clamp(12px, 3vw, 28px); background: var(--ink); color: var(--floor); }
+.brand { font: 700 24px/1 var(--head); letter-spacing: .01em; margin-right: 6px; }
+.brand small { display: block; font: 400 12px/1.2 var(--body); opacity: .65; margin-top: 3px; letter-spacing: 0; }
+.topbar .spacer { flex: 1; }
+.topbar .in { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.22); color: inherit; }
+.topbar .in::placeholder { color: rgba(255,255,255,.55); }
+.topbar option { color: #121b26; }
+.search { width: min(260px, 100%); }
+@media (prefers-color-scheme: dark) {
+  .topbar { background: #0a0d11; border-bottom: 1px solid var(--line); color: var(--ink); }
+  .topbar .in { color: var(--ink); }
+}
+
+/* ---------- controls ---------- */
+.in { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); min-width: 0; }
+select.in { padding-right: 6px; }
+.btn { height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); cursor: pointer; white-space: nowrap; }
+.btn:hover { border-color: var(--mute); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.topbar .btn:not(.primary) { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.22); color: inherit; }
+.btn.sm, .ghost.sm { height: 28px; padding: 0 9px; font-size: 13px; }
+.ghost { height: 30px; padding: 0 9px; border: 0; background: transparent; color: var(--mute); border-radius: 6px; cursor: pointer; }
+.ghost:hover:not(:disabled) { background: var(--panel2); color: var(--ink); }
+.ghost.danger:hover:not(:disabled) { background: var(--warn-bg); color: var(--warn); }
+.ghost:disabled { opacity: .3; cursor: default; }
+.link { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- layout ---------- */
+main { padding: 20px clamp(12px, 3vw, 28px) 60px; }
+.summary { color: var(--mute); margin: 0 0 14px; font-size: 14px; }
+#cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 470px), 1fr)); gap: 18px; align-items: start; }
+.empty { text-align: center; padding: 70px 16px; color: var(--mute); }
+.empty h2 { font: 700 26px var(--head); color: var(--ink); margin: 0 0 6px; }
+.empty .btn { margin-top: 14px; }
+
+/* ---------- card ---------- */
+.card { background: var(--panel); border: 1px solid var(--line); border-left: 6px solid var(--train); border-radius: 4px; padding: 16px 16px 14px; }
+.card.mastered { border-left-color: var(--master); }
+.head { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.head .ttl { flex: 1 1 180px; min-width: 0; }
+.head h2 { font: 700 26px/1.1 var(--head); margin: 0; overflow-wrap: anywhere; }
+.cat { color: var(--mute); font-size: 14px; }
+.head-actions { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+.badge { height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid transparent; font-weight: 600; font-size: 13px; cursor: pointer; margin-right: 4px; }
+.badge.training { background: var(--train-bg); color: var(--train); }
+.badge.mastered { background: var(--master-bg); color: var(--master); }
+.badge:hover { border-color: currentColor; }
+.warnbar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.warn-tag { background: var(--warn-bg); color: var(--warn); border-radius: 4px; padding: 2px 8px; font-size: 13px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.stats { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 4px; margin: 14px 0 4px; overflow: hidden; }
+.stat { background: var(--panel2); padding: 9px 11px; min-width: 0; }
+.stat .k { color: var(--mute); font-size: 12.5px; }
+.stat .v { font: 700 22px/1.15 var(--head); overflow-wrap: anywhere; }
+.stat .v.small { font-size: 17px; }
+.stat .sub { color: var(--mute); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.segs { display: flex; gap: 3px; margin-top: 6px; }
+.seg { flex: 1; height: 9px; background: var(--line); border-radius: 1px; }
+.seg.on { background: var(--accent); }
+.card.mastered .seg.on { background: var(--master); }
+.seg.none { background: repeating-linear-gradient(90deg, var(--line) 0 6px, transparent 6px 9px); }
+@media (max-width: 520px) { .stats { grid-template-columns: 1fr 1fr; } .stat:first-child { grid-column: 1 / -1; } }
+
+section.sec { margin-top: 16px; }
+section.sec > h3 { font: 700 17px/1.2 var(--head); margin: 0 0 7px; display: flex; align-items: baseline; gap: 8px; }
+section.sec > h3 .n { font: 400 13px var(--body); color: var(--mute); }
+ul.list { list-style: none; margin: 0; padding: 0; }
+ul.list > li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); min-height: 38px; }
+ul.list > li:last-child { border-bottom: 0; }
+.row-actions { margin-left: auto; display: flex; gap: 0; flex-shrink: 0; }
+form.inline { display: flex; gap: 6px; flex: 1; align-items: center; flex-wrap: wrap; }
+form.inline .in:not(select) { flex: 1 1 140px; }
+
+/* progressions */
+.prog label { display: flex; align-items: center; gap: 9px; flex: 1; cursor: pointer; min-width: 0; }
+.prog input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); flex-shrink: 0; }
+.prog .idx { color: var(--mute); font-size: 13px; width: 1.4em; }
+.prog span.nm { overflow-wrap: anywhere; }
+.prog.done span.nm { color: var(--mute); text-decoration: line-through; }
+.addrow { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.addrow .in:not(select) { flex: 1 1 160px; }
+
+/* exercises */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 2px; background: var(--panel2); border: 1px solid var(--line); border-radius: 15px; padding: 0 4px 0 11px; height: 28px; font-size: 13.5px; }
+.chip .x { border: 0; background: none; color: var(--mute); cursor: pointer; width: 24px; height: 24px; border-radius: 12px; padding: 0; }
+.chip .x:hover { background: var(--line); color: var(--ink); }
+.chip form { display: flex; gap: 4px; }
+.chip.add { padding: 0 2px 0 0; background: transparent; border-style: dashed; }
+.chip.add .in { height: 26px; border: 0; background: transparent; width: 120px; }
+.chip.edit { padding: 0 3px; }
+.chip.edit .in { height: 24px; width: 130px; }
+
+/* log form */
+.logform { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 10px; }
+.logform label { display: flex; flex-direction: column; font-size: 12.5px; color: var(--mute); gap: 2px; grid-column: span 2; }
+.logform label .in { color: var(--ink); width: 100%; }
+.logform .f-ex, .logform .f-notes { grid-column: 1 / -1; }
+.logform .btns { grid-column: 1 / -1; display: flex; gap: 6px; justify-content: flex-end; }
+@media (min-width: 420px) { .logform label.w1 { grid-column: span 1; } }
+.logs { margin-top: 8px; }
+.logs > li { flex-wrap: wrap; align-items: flex-start; padding: 7px 0; }
+.logs > li.editing { display: block; }
+.log-main { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; flex: 1 1 230px; min-width: 0; }
+.log-main .date { color: var(--mute); font-size: 13px; min-width: 88px; }
+.log-main strong { font-weight: 600; }
+.log-main .sets { font-variant-numeric: tabular-nums; }
+.log-notes { flex: 1 1 100%; color: var(--mute); font-size: 13.5px; padding-left: 98px; margin-top: -2px; order: 3; }
+@media (max-width: 520px) { .log-notes { padding-left: 0; } }
+.moreline { margin-top: 6px; font-size: 13.5px; }
+
+/* notes */
+.note .tag { font-size: 12.5px; font-weight: 600; border-radius: 4px; padding: 1px 7px; background: var(--panel2); color: var(--mute); flex-shrink: 0; }
+.note.warning .tag { background: var(--warn-bg); color: var(--warn); }
+.note .txt { overflow-wrap: anywhere; min-width: 0; }
+.note { align-items: flex-start !important; padding-top: 7px !important; padding-bottom: 7px !important; }
+.note .tag { margin-top: 2px; }
+.muted { color: var(--mute); font-size: 14px; margin: 2px 0 0; }
+
+/* dialogs & toast */
+dialog { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); padding: 20px; width: min(420px, calc(100vw - 24px)); }
+dialog::backdrop { background: rgba(8, 12, 18, .55); }
+dialog h2 { font: 700 22px var(--head); margin: 0 0 12px; }
+dialog p { margin: 0 0 14px; color: var(--mute); }
+dialog .fld { display: flex; flex-direction: column; gap: 3px; margin-bottom: 12px; font-size: 13.5px; color: var(--mute); }
+dialog .fld .in { height: 38px; color: var(--ink); }
+dialog .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 6px; }
+#toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--ink); color: var(--floor); padding: 10px 16px; border-radius: 6px; max-width: min(520px, calc(100vw - 24px)); z-index: 50; display: none; }
+#toast.err { background: var(--warn); color: #fff; }
+@media (prefers-reduced-motion: no-preference) { #toast.show { animation: pop .18s ease-out; } @keyframes pop { from { opacity: 0; transform: translate(-50%, 6px); } } }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">Calisthenics<small>Progress tracker</small></div>
+  <button class="btn primary" id="addBtn">+ Add Skill</button>
+  <input class="in search" id="search" type="search" placeholder="Search skills, stages, notes" aria-label="Search skills">
+  <select class="in" id="statusFilter" aria-label="Filter by status">
+    <option value="all">All</option>
+    <option value="training">Training</option>
+    <option value="mastered">Mastered</option>
+  </select>
+  <span class="spacer"></span>
+  <button class="btn" id="exportBtn">Export JSON</button>
+  <button class="btn" id="importBtn">Import JSON</button>
+  <input type="file" id="importFile" accept="application/json,.json" hidden>
+</header>
+
+<main>
+  <p class="summary" id="summary"></p>
+  <div id="cards"></div>
+  <div class="empty" id="empty" hidden></div>
+</main>
+
+<dialog id="addDlg">
+  <form id="addForm" autocomplete="off">
+    <h2>Add skill</h2>
+    <label class="fld">Skill name<input class="in" name="name" required maxlength="120" placeholder="e.g. Front lever"></label>
+    <label class="fld">Category<input class="in" name="category" maxlength="60" list="catList" placeholder="e.g. Pull, Push, Core, Legs"></label>
+    <datalist id="catList"></datalist>
+    <div class="actions">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button class="btn primary">Add skill</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="impDlg">
+  <h2>Import backup</h2>
+  <p id="impInfo"></p>
+  <div class="actions">
+    <button class="btn" data-mode="cancel">Cancel</button>
+    <button class="btn" data-mode="merge">Add to existing</button>
+    <button class="btn primary" data-mode="replace">Replace everything</button>
+  </div>
+</dialog>
+
+<div id="toast" role="status"></div>
+
+<script>
+'use strict';
+/* ====================== helpers ====================== */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const num = n => (Number.isInteger(n) ? String(n) : String(+n.toFixed(2)));
+
+function fmtDate(d) {
+  if (!d) return 'Never';
+  const dt = new Date(d.slice(0, 10) + 'T00:00:00');
+  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+function relDate(d) {
+  if (!d) return 'No sessions yet';
+  const t = new Date(todayStr() + 'T00:00:00'), x = new Date(d.slice(0, 10) + 'T00:00:00');
+  const days = Math.round((t - x) / 864e5);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days > 1) return `${days} days ago`;
+  return 'Upcoming';
+}
+const fmtAmount = (a, unit) => (unit === 'sec' ? `${num(a)} sec` : `${num(a)} reps`);
+const fmtSet = l =>
+  `${l.sets} × ${fmtAmount(l.amount, l.unit)}` + (l.weight > 0 ? `, +${num(l.weight)} kg` : '') + (l.rpe != null ? `, RPE ${num(l.rpe)}` : '');
+
+let toastTimer;
+function toast(msg, isErr = true) {
+  const t = $('#toast');
+  t.textContent = msg; t.className = (isErr ? 'err ' : '') + 'show'; t.style.display = 'block';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.style.display = 'none'), isErr ? 5000 : 2200);
+}
+async function api(method, url, body) {
+  const res = await fetch(url, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  let data = null;
+  try { data = await res.json(); } catch { /* empty */ }
+  if (!res.ok) throw new Error((data && data.error) || `Request failed (${res.status})`);
+  return data;
+}
+async function run(fn, onFail) {
+  try { await fn(); } catch (err) { toast(err.message || String(err)); if (onFail) onFail(); }
+}
+
+/* ====================== state ====================== */
+const state = { skills: [], q: '', status: 'all' };
+const ui = {}; // per-skill UI state: editing keys, unsent form drafts, "show all logs"
+const U = id => (ui[id] ??= { editing: new Set(), draft: {}, showAll: false });
+const getSkill = id => state.skills.find(s => s.id === id);
+const dv = (u, form, name, def = '') => { const k = form + '.' + name; return k in u.draft ? u.draft[k] : def; };
+
+function visible(s) {
+  if (state.status !== 'all' && s.status !== state.status) return false;
+  const q = state.q.trim().toLowerCase();
+  if (!q) return true;
+  const hay = [s.name, s.category, ...s.progressions.map(p => p.name), ...s.exercises.map(e => e.name), ...s.notes.map(n => n.text)];
+  return hay.some(t => t.toLowerCase().includes(q));
+}
+
+/* ====================== rendering ====================== */
+function statsHTML(s) {
+  const st = s.stats, pr = st.best_pr;
+  const segs = st.total
+    ? s.progressions.map(p => `<span class="seg ${p.completed ? 'on' : ''}"></span>`).join('')
+    : '<span class="seg none"></span>';
+  const prVal = pr ? `${pr.weight > 0 ? '+' + num(pr.weight) + ' kg × ' : ''}${fmtAmount(pr.amount, pr.unit)}` : '–';
+  return `<div class="stats">
+    <div class="stat"><div class="k">Progress</div><div class="v">${st.progress}%</div>
+      <div class="segs" aria-hidden="true">${segs}</div>
+      <div class="sub">${st.total ? `${st.done} of ${st.total} stages` : 'Add stages to track progress'}</div></div>
+    <div class="stat"><div class="k">Best PR</div><div class="v small">${esc(prVal)}</div><div class="sub">${pr ? esc(pr.exercise_name || 'General') : 'Nothing logged'}</div></div>
+    <div class="stat"><div class="k">Last trained</div><div class="v small">${esc(relDate(s.last_trained_at))}</div><div class="sub">${s.last_trained_at ? esc(fmtDate(s.last_trained_at)) : '–'}</div></div>
+  </div>`;
+}
+
+function headerHTML(s, u) {
+  if (u.editing.has('s')) {
+    return `<form class="head inline" data-form="skill-edit" autocomplete="off">
+      <input class="in" name="name" value="${esc(s.name)}" required maxlength="120" aria-label="Skill name" style="font-weight:600">
+      <input class="in" name="category" value="${esc(s.category)}" maxlength="60" placeholder="Category" aria-label="Category">
+      <button class="btn primary sm">Save</button>
+      <button type="button" class="btn sm" data-action="cancel" data-key="s">Cancel</button>
+    </form>`;
+  }
+  const mastered = s.status === 'mastered';
+  return `<div class="head">
+    <div class="ttl"><h2>${esc(s.name)}</h2><div class="cat">${esc(s.category || 'Uncategorized')}</div></div>
+    <div class="head-actions">
+      <button class="badge ${s.status}" data-action="toggle-status" title="Switch to ${mastered ? 'Training' : 'Mastered'}">${mastered ? '✓ Mastered' : 'Training'}</button>
+      <button class="ghost" data-action="edit-skill">Edit</button>
+      <button class="ghost danger" data-action="delete-skill">Delete</button>
+    </div></div>`;
+}
+
+function progHTML(s, u) {
+  const items = s.progressions.map((p, i) => {
+    if (u.editing.has('p' + p.id)) {
+      return `<li class="prog"><form class="inline" data-form="prog-edit" data-id="${p.id}" autocomplete="off">
+        <input class="in" name="name" value="${esc(p.name)}" required maxlength="160" aria-label="Stage name">
+        <button class="btn primary sm">Save</button><button type="button" class="btn sm" data-action="cancel" data-key="p${p.id}">Cancel</button></form></li>`;
+    }
+    return `<li class="prog ${p.completed ? 'done' : ''}">
+      <label><input type="checkbox" data-action="prog-toggle" data-id="${p.id}" ${p.completed ? 'checked' : ''}>
+        <span class="idx">${i + 1}.</span><span class="nm">${esc(p.name)}</span></label>
+      <div class="row-actions">
+        <button class="ghost sm" data-action="prog-up" data-id="${p.id}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
+        <button class="ghost sm" data-action="prog-down" data-id="${p.id}" ${i === s.progressions.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+        <button class="ghost sm" data-action="prog-edit" data-id="${p.id}">Edit</button>
+        <button class="ghost sm danger" data-action="prog-delete" data-id="${p.id}">Delete</button>
+      </div></li>`;
+  }).join('');
+  return `<section class="sec"><h3>Progressions <span class="n">easiest to hardest</span></h3>
+    ${items ? `<ul class="list">${items}</ul>` : '<p class="muted">No stages yet. Add the steps you work through, e.g. Tuck, Advanced tuck, Straddle.</p>'}
+    <form class="addrow" data-form="prog-add" autocomplete="off">
+      <input class="in" name="name" placeholder="New stage" maxlength="160" required value="${esc(dv(u, 'prog-add', 'name'))}" aria-label="New stage">
+      <button class="btn">Add stage</button></form></section>`;
+}
+
+function logFields(v, dl) {
+  const opt = (val, cur, label) => `<option value="${val}"${cur === val ? ' selected' : ''}>${label}</option>`;
+  return `
+    <input class="in f-ex" name="exercise" list="${dl}" placeholder="Exercise (optional)" maxlength="120" value="${esc(v.exercise)}" aria-label="Exercise">
+    <label class="w1">Sets<input class="in" type="number" name="sets" min="1" max="99" step="1" value="${esc(v.sets)}"></label>
+    <label class="w1">Reps / sec<input class="in" type="number" name="amount" min="0" step="any" required value="${esc(v.amount)}"></label>
+    <label class="w1">Unit<select class="in" name="unit">${opt('reps', v.unit, 'reps')}${opt('sec', v.unit, 'sec')}</select></label>
+    <label class="w1">Added kg<input class="in" type="number" name="weight" min="0" step="any" placeholder="0" value="${esc(v.weight)}"></label>
+    <label class="w1">RPE<input class="in" type="number" name="rpe" min="0" max="10" step="0.5" placeholder="–" value="${esc(v.rpe)}"></label>
+    <label class="w1">Date<input class="in" type="date" name="logged_at" value="${esc(v.logged_at)}"></label>
+    <input class="in f-notes" name="notes" placeholder="Notes (optional)" maxlength="500" value="${esc(v.notes)}" aria-label="Notes">`;
+}
+
+function logRowHTML(l, s, u) {
+  if (u.editing.has('l' + l.id)) {
+    const v = { exercise: l.exercise_name, sets: l.sets, amount: l.amount, unit: l.unit, weight: l.weight || '', rpe: l.rpe ?? '', logged_at: l.logged_at, notes: l.notes };
+    return `<li class="editing"><form class="logform" data-form="log-edit" data-id="${l.id}" autocomplete="off">${logFields(v, 'ex-' + s.id)}
+      <div class="btns"><button type="button" class="btn sm" data-action="cancel" data-key="l${l.id}">Cancel</button><button class="btn primary sm">Save entry</button></div></form></li>`;
+  }
+  return `<li><div class="log-main"><span class="date">${esc(fmtDate(l.logged_at))}</span><strong>${esc(l.exercise_name || 'General')}</strong><span class="sets">${esc(fmtSet(l))}</span></div>
+    <div class="row-actions"><button class="ghost sm" data-action="log-edit" data-id="${l.id}">Edit</button><button class="ghost sm danger" data-action="log-delete" data-id="${l.id}">Delete</button></div>
+    ${l.notes ? `<div class="log-notes">${esc(l.notes)}</div>` : ''}</li>`;
+}
+
+function exLogHTML(s, u) {
+  const chips = s.exercises.map(e => u.editing.has('e' + e.id)
+    ? `<span class="chip edit"><form data-form="ex-edit" data-id="${e.id}" autocomplete="off"><input class="in" name="name" value="${esc(e.name)}" required maxlength="120" aria-label="Exercise name"><button class="btn primary sm">Save</button><button type="button" class="btn sm" data-action="cancel" data-key="e${e.id}">Cancel</button></form></span>`
+    : `<span class="chip">${esc(e.name)}<button class="x" data-action="ex-edit" data-id="${e.id}" title="Rename" aria-label="Rename ${esc(e.name)}">✎</button><button class="x" data-action="ex-delete" data-id="${e.id}" title="Remove from list (logs are kept)" aria-label="Remove ${esc(e.name)}">×</button></span>`).join('');
+  const v = {
+    exercise: dv(u, 'log-add', 'exercise'), sets: dv(u, 'log-add', 'sets', '3'), amount: dv(u, 'log-add', 'amount'),
+    unit: dv(u, 'log-add', 'unit', 'reps'), weight: dv(u, 'log-add', 'weight'), rpe: dv(u, 'log-add', 'rpe'),
+    logged_at: dv(u, 'log-add', 'logged_at', todayStr()), notes: dv(u, 'log-add', 'notes'),
+  };
+  const shown = u.showAll ? s.logs : s.logs.slice(0, 5);
+  return `<section class="sec"><h3>Exercises &amp; workout log <span class="n">${s.logs.length} ${s.logs.length === 1 ? 'entry' : 'entries'}</span></h3>
+    <div class="chips">${chips}
+      <span class="chip add"><form data-form="ex-add" autocomplete="off" style="display:flex"><input class="in" name="name" placeholder="+ Add exercise" maxlength="120" value="${esc(dv(u, 'ex-add', 'name'))}" aria-label="New exercise"><button class="ghost sm" aria-label="Add exercise">Add</button></form></span>
+    </div>
+    <datalist id="ex-${s.id}">${s.exercises.map(e => `<option value="${esc(e.name)}">`).join('')}</datalist>
+    <form class="logform" data-form="log-add" autocomplete="off">${logFields(v, 'ex-' + s.id)}
+      <div class="btns"><button class="btn primary">Log workout</button></div></form>
+    ${shown.length ? `<ul class="list logs">${shown.map(l => logRowHTML(l, s, u)).join('')}</ul>` : '<p class="muted">Nothing logged yet.</p>'}
+    ${s.logs.length > 5 ? `<div class="moreline"><button class="link" data-action="toggle-logs">${u.showAll ? 'Show latest 5' : `Show all ${s.logs.length}`}</button></div>` : ''}
+  </section>`;
+}
+
+function notesHTML(s, u) {
+  const kindOpt = (cur) => `<option value="note"${cur === 'note' ? ' selected' : ''}>Note</option><option value="warning"${cur === 'warning' ? ' selected' : ''}>Warning</option>`;
+  const items = s.notes.map(n => u.editing.has('n' + n.id)
+    ? `<li class="note"><form class="inline" data-form="note-edit" data-id="${n.id}" autocomplete="off"><select class="in" name="kind" aria-label="Type">${kindOpt(n.kind)}</select>
+        <input class="in" name="text" value="${esc(n.text)}" required maxlength="1000" aria-label="Note text"><button class="btn primary sm">Save</button><button type="button" class="btn sm" data-action="cancel" data-key="n${n.id}">Cancel</button></form></li>`
+    : `<li class="note ${n.kind}"><span class="tag">${n.kind === 'warning' ? '⚠ Warning' : 'Note'}</span><span class="txt">${esc(n.text)}</span>
+        <div class="row-actions"><button class="ghost sm" data-action="note-edit" data-id="${n.id}">Edit</button><button class="ghost sm danger" data-action="note-delete" data-id="${n.id}">Delete</button></div></li>`).join('');
+  return `<section class="sec"><h3>Notes &amp; warnings</h3>
+    ${items ? `<ul class="list">${items}</ul>` : '<p class="muted">Add cues, or a warning such as “Skip if wrists are sore”.</p>'}
+    <form class="addrow" data-form="note-add" autocomplete="off">
+      <select class="in" name="kind" aria-label="Type">${kindOpt(dv(u, 'note-add', 'kind', 'note'))}</select>
+      <input class="in" name="text" placeholder="Write a note or safety warning" maxlength="1000" required value="${esc(dv(u, 'note-add', 'text'))}" aria-label="Note text">
+      <button class="btn">Add</button></form></section>`;
+}
+
+function cardHTML(s) {
+  const u = U(s.id);
+  const warns = s.notes.filter(n => n.kind === 'warning');
+  return `<article class="card ${s.status}" data-id="${s.id}">
+    ${headerHTML(s, u)}
+    ${warns.length ? `<div class="warnbar">${warns.map(w => `<span class="warn-tag" title="${esc(w.text)}">⚠ ${esc(w.text)}</span>`).join('')}</div>` : ''}
+    ${statsHTML(s)}
+    ${progHTML(s, u)}
+    ${exLogHTML(s, u)}
+    ${notesHTML(s, u)}
+  </article>`;
+}
+
+function updateChrome() {
+  const total = state.skills.length, mastered = state.skills.filter(s => s.status === 'mastered').length;
+  const shown = state.skills.filter(visible).length;
+  $('#summary').textContent = total ? `${total} ${total === 1 ? 'skill' : 'skills'}: ${total - mastered} training, ${mastered} mastered` + (shown !== total ? ` (showing ${shown})` : '') : '';
+  const empty = $('#empty');
+  if (!total) {
+    empty.hidden = false;
+    empty.innerHTML = '<h2>No skills yet</h2><div>Start with one skill you are working toward, like a front lever or a handstand push-up.</div><button class="btn primary" data-open-add>+ Add Skill</button>';
+  } else if (!shown) {
+    empty.hidden = false;
+    empty.innerHTML = '<h2>No matches</h2><div>Try a different search or switch the status filter back to All.</div>';
+  } else empty.hidden = true;
+  const cats = [...new Set(state.skills.map(s => s.category).filter(Boolean))];
+  $('#catList').innerHTML = cats.map(c => `<option value="${esc(c)}">`).join('');
+}
+
+function renderAll() {
+  $('#cards').innerHTML = state.skills.filter(visible).map(cardHTML).join('');
+  updateChrome();
+}
+
+function rerender(id, focusSel) {
+  const s = getSkill(id), el = $(`.card[data-id="${id}"]`);
+  if (!s) { el?.remove(); updateChrome(); return; }
+  if (!visible(s)) { el?.remove(); updateChrome(); return; }
+  if (!el) { renderAll(); return; }
+  const t = document.createElement('template');
+  t.innerHTML = cardHTML(s).trim();
+  el.replaceWith(t.content.firstElementChild);
+  updateChrome();
+  if (focusSel) { const f = $(`.card[data-id="${id}"] ${focusSel}`); if (f) { f.focus(); if (f.select) f.select(); } }
+}
+
+function setSkill(s, focusSel) {
+  const i = state.skills.findIndex(x => x.id === s.id);
+  if (i >= 0) state.skills[i] = s; else state.skills.unshift(s);
+  rerender(s.id, focusSel);
+}
+const clearDraft = (u, form, keep = []) => { for (const k of Object.keys(u.draft)) if (k.startsWith(form + '.') && !keep.includes(k.slice(form.length + 1))) delete u.draft[k]; };
+
+/* ====================== events: card actions ====================== */
+const cards = $('#cards');
+
+cards.addEventListener('click', e => {
+  const el = e.target.closest('[data-action]');
+  if (!el || el.tagName === 'INPUT') return;
+  const card = el.closest('.card'); if (!card) return;
+  const sid = +card.dataset.id, id = el.dataset.id ? +el.dataset.id : null, s = getSkill(sid), u = U(sid);
+  const edit = (key, focus) => { u.editing.add(key); rerender(sid, focus); };
+  const move = async dir => {
+    const ids = s.progressions.map(p => p.id), i = ids.indexOf(id), j = i + dir;
+    if (j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    await run(async () => setSkill(await api('POST', `/api/skills/${sid}/progressions/reorder`, { order: ids })));
+  };
+  const mutate = (method, url, body, focus) => run(async () => setSkill(await api(method, url, body), focus));
+
+  switch (el.dataset.action) {
+    case 'cancel': u.editing.delete(el.dataset.key); rerender(sid); break;
+    case 'toggle-status': mutate('PUT', `/api/skills/${sid}`, { status: s.status === 'mastered' ? 'training' : 'mastered' }); break;
+    case 'edit-skill': edit('s', '[name=name]'); break;
+    case 'delete-skill':
+      if (confirm(`Delete "${s.name}" with all of its stages, logs and notes? This cannot be undone.`))
+        run(async () => { await api('DELETE', `/api/skills/${sid}`); state.skills = state.skills.filter(x => x.id !== sid); delete ui[sid]; rerender(sid); });
+      break;
+    case 'prog-edit': edit('p' + id, `[data-form=prog-edit][data-id="${id}"] [name=name]`); break;
+    case 'prog-delete': if (confirm('Delete this stage?')) mutate('DELETE', `/api/progressions/${id}`); break;
+    case 'prog-up': move(-1); break;
+    case 'prog-down': move(1); break;
+    case 'ex-edit': edit('e' + id, `[data-form=ex-edit][data-id="${id}"] [name=name]`); break;
+    case 'ex-delete': if (confirm('Remove this exercise from the list? Existing log entries keep its name.')) mutate('DELETE', `/api/exercises/${id}`); break;
+    case 'log-edit': edit('l' + id, `[data-form=log-edit][data-id="${id}"] [name=amount]`); break;
+    case 'log-delete': if (confirm('Delete this log entry?')) mutate('DELETE', `/api/logs/${id}`); break;
+    case 'note-edit': edit('n' + id, `[data-form=note-edit][data-id="${id}"] [name=text]`); break;
+    case 'note-delete': if (confirm('Delete this note?')) mutate('DELETE', `/api/notes/${id}`); break;
+    case 'toggle-logs': u.showAll = !u.showAll; rerender(sid); break;
+  }
+});
+
+cards.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.action !== 'prog-toggle') return;
+  const sid = +el.closest('.card').dataset.id;
+  run(async () => setSkill(await api('PUT', `/api/progressions/${el.dataset.id}`, { completed: el.checked })), () => rerender(sid));
+});
+
+// keep unsent "add" form values when a card re-renders
+cards.addEventListener('input', e => {
+  const f = e.target.closest('form[data-form$="-add"]');
+  if (!f || !e.target.name) return;
+  U(+f.closest('.card').dataset.id).draft[f.dataset.form + '.' + e.target.name] = e.target.value;
+});
+
+cards.addEventListener('submit', e => {
+  const f = e.target.closest('form[data-form]'); if (!f) return;
+  e.preventDefault();
+  const sid = +f.closest('.card').dataset.id, id = f.dataset.id ? +f.dataset.id : null, u = U(sid);
+  const d = Object.fromEntries(new FormData(f)), kind = f.dataset.form;
+  const done = (key) => { if (key) u.editing.delete(key); };
+  const go = (method, url, after, focus) => run(async () => { const s = await api(method, url, d); after && after(); setSkill(s, focus); });
+
+  switch (kind) {
+    case 'skill-edit': go('PUT', `/api/skills/${sid}`, () => done('s')); break;
+    case 'prog-add': go('POST', `/api/skills/${sid}/progressions`, () => clearDraft(u, 'prog-add'), '[data-form=prog-add] [name=name]'); break;
+    case 'prog-edit': go('PUT', `/api/progressions/${id}`, () => done('p' + id)); break;
+    case 'ex-add': go('POST', `/api/skills/${sid}/exercises`, () => clearDraft(u, 'ex-add'), '[data-form=ex-add] [name=name]'); break;
+    case 'ex-edit': go('PUT', `/api/exercises/${id}`, () => done('e' + id)); break;
+    case 'log-add': go('POST', `/api/skills/${sid}/logs`, () => { clearDraft(u, 'log-add', ['exercise', 'sets', 'amount', 'unit', 'weight', 'logged_at']); u.draft['log-add.exercise'] = d.exercise; u.draft['log-add.sets'] = d.sets; u.draft['log-add.amount'] = d.amount; u.draft['log-add.unit'] = d.unit; u.draft['log-add.weight'] = d.weight; u.draft['log-add.logged_at'] = d.logged_at; }, '[data-form=log-add] [name=amount]'); break;
+    case 'log-edit': go('PUT', `/api/logs/${id}`, () => done('l' + id)); break;
+    case 'note-add': go('POST', `/api/skills/${sid}/notes`, () => { u.draft['note-add.text'] = ''; }, '[data-form=note-add] [name=text]'); break;
+    case 'note-edit': go('PUT', `/api/notes/${id}`, () => done('n' + id)); break;
+  }
+});
+
+/* ====================== top bar ====================== */
+$('#search').addEventListener('input', e => { state.q = e.target.value; renderAll(); });
+$('#statusFilter').addEventListener('change', e => { state.status = e.target.value; renderAll(); });
+
+const addDlg = $('#addDlg');
+function openAdd() { $('#addForm').reset(); addDlg.showModal(); $('#addForm [name=name]').focus(); }
+$('#addBtn').addEventListener('click', openAdd);
+document.addEventListener('click', e => { if (e.target.closest('[data-open-add]')) openAdd(); });
+addDlg.addEventListener('click', e => { if (e.target.closest('[data-close]') || e.target === addDlg) addDlg.close(); });
+$('#addForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const d = Object.fromEntries(new FormData(e.target));
+  run(async () => {
+    const s = await api('POST', '/api/skills', d);
+    addDlg.close();
+    if (!visible(s)) { state.q = ''; state.status = 'all'; $('#search').value = ''; $('#statusFilter').value = 'all'; }
+    state.skills.unshift(s); renderAll();
+    $(`.card[data-id="${s.id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    $(`.card[data-id="${s.id}"] [data-form=prog-add] [name=name]`)?.focus();
+  });
+});
+
+$('#exportBtn').addEventListener('click', () => run(async () => {
+  const data = await api('GET', '/api/export');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  a.download = `calisthenics-backup-${todayStr()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast('Backup downloaded.', false);
+}));
+
+let pendingImport = null;
+$('#importBtn').addEventListener('click', () => $('#importFile').click());
+$('#importFile').addEventListener('change', async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  let data;
+  try { data = JSON.parse(await file.text()); } catch { return toast('That file is not valid JSON.'); }
+  if (!data || !Array.isArray(data.skills)) return toast('Not a backup from this app: the file has no "skills" list.');
+  pendingImport = data;
+  $('#impInfo').textContent = `Found ${data.skills.length} ${data.skills.length === 1 ? 'skill' : 'skills'} in ${file.name}. Replacing deletes everything currently stored; adding keeps it.`;
+  $('#impDlg').showModal();
+});
+$('#impDlg').addEventListener('click', e => {
+  const b = e.target.closest('[data-mode]'); if (!b) return;
+  $('#impDlg').close();
+  if (b.dataset.mode === 'cancel') { pendingImport = null; return; }
+  run(async () => {
+    const r = await api('POST', '/api/import', { mode: b.dataset.mode, data: pendingImport });
+    pendingImport = null;
+    await load();
+    toast(`Imported ${r.imported} ${r.imported === 1 ? 'skill' : 'skills'}.`, false);
+  });
+});
+
+/* ====================== boot ====================== */
+async function load() {
+  const r = await api('GET', '/api/skills');
+  state.skills = r.skills;
+  for (const k of Object.keys(ui)) delete ui[k];
+  renderAll();
+}
+run(load);
+</script>
+</body>
+</html>
