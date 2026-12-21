@@ -37,7 +37,6 @@ button, input, select { font: inherit; color: inherit; }
 .topbar .in { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.22); color: inherit; }
 .topbar .in::placeholder { color: rgba(255,255,255,.55); }
 .topbar option { color: #121b26; }
-.search { width: min(260px, 100%); }
 @media (prefers-color-scheme: dark) {
   .topbar { background: #0a0d11; border-bottom: 1px solid var(--line); color: var(--ink); }
   .topbar .in { color: var(--ink); }
@@ -73,10 +72,9 @@ main { padding: 20px clamp(12px, 3vw, 28px) 60px; }
 .head h2 { font: 700 26px/1.1 var(--head); margin: 0; overflow-wrap: anywhere; }
 .cat { color: var(--mute); font-size: 14px; }
 .head-actions { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
-.badge { height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid transparent; font-weight: 600; font-size: 13px; cursor: pointer; margin-right: 4px; }
+.badge { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 14px; font-weight: 600; font-size: 13px; margin-right: 4px; cursor: default; }
 .badge.training { background: var(--train-bg); color: var(--train); }
 .badge.mastered { background: var(--master-bg); color: var(--master); }
-.badge:hover { border-color: currentColor; }
 .warnbar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .warn-tag { background: var(--warn-bg); color: var(--warn); border-radius: 4px; padding: 2px 8px; font-size: 13px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -86,6 +84,9 @@ main { padding: 20px clamp(12px, 3vw, 28px) 60px; }
 .stat .v { font: 700 22px/1.15 var(--head); overflow-wrap: anywhere; }
 .stat .v.small { font-size: 17px; }
 .stat .sub { color: var(--mute); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prform { display: flex; flex-direction: column; gap: 6px; }
+.prform .in { height: 30px; width: 100%; }
+.stat .link { font-size: 12.5px; }
 .segs { display: flex; gap: 3px; margin-top: 6px; }
 .seg { flex: 1; height: 9px; background: var(--line); border-radius: 1px; }
 .seg.on { background: var(--accent); }
@@ -167,12 +168,6 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap:
 <header class="topbar">
   <div class="brand">Calisthenics<small>Progress tracker</small></div>
   <button class="btn primary" id="addBtn">+ Add Skill</button>
-  <input class="in search" id="search" type="search" placeholder="Search skills, stages, notes" aria-label="Search skills">
-  <select class="in" id="statusFilter" aria-label="Filter by status">
-    <option value="all">All</option>
-    <option value="training">Training</option>
-    <option value="mastered">Mastered</option>
-  </select>
   <span class="spacer"></span>
   <button class="btn" id="exportBtn">Export JSON</button>
   <button class="btn" id="importBtn">Import JSON</button>
@@ -259,32 +254,29 @@ async function run(fn, onFail) {
 }
 
 /* ====================== state ====================== */
-const state = { skills: [], q: '', status: 'all' };
+const state = { skills: [] };
 const ui = {}; // per-skill UI state: editing keys, unsent form drafts, "show all logs"
 const U = id => (ui[id] ??= { editing: new Set(), draft: {}, showAll: false });
 const getSkill = id => state.skills.find(s => s.id === id);
 const dv = (u, form, name, def = '') => { const k = form + '.' + name; return k in u.draft ? u.draft[k] : def; };
 
-function visible(s) {
-  if (state.status !== 'all' && s.status !== state.status) return false;
-  const q = state.q.trim().toLowerCase();
-  if (!q) return true;
-  const hay = [s.name, s.category, ...s.progressions.map(p => p.name), ...s.exercises.map(e => e.name), ...s.notes.map(n => n.text)];
-  return hay.some(t => t.toLowerCase().includes(q));
-}
-
 /* ====================== rendering ====================== */
-function statsHTML(s) {
-  const st = s.stats, pr = st.best_pr;
+function statsHTML(s, u) {
+  const st = s.stats;
   const segs = st.total
     ? s.progressions.map(p => `<span class="seg ${p.completed ? 'on' : ''}"></span>`).join('')
     : '<span class="seg none"></span>';
-  const prVal = pr ? `${pr.weight > 0 ? '+' + num(pr.weight) + ' kg × ' : ''}${fmtAmount(pr.amount, pr.unit)}` : '–';
+  const prTile = u.editing.has('pr')
+    ? `<div class="stat"><div class="k">Best PR</div>
+        <form class="prform" data-form="pr-edit" autocomplete="off"><input class="in" name="best_pr" value="${esc(s.best_pr)}" maxlength="80" placeholder="e.g. +10 kg × 8 reps" aria-label="Best PR">
+        <div><button class="btn primary sm">Save</button> <button type="button" class="btn sm" data-action="cancel" data-key="pr">Cancel</button></div></form></div>`
+    : `<div class="stat"><div class="k">Best PR</div><div class="v small">${esc(s.best_pr || '–')}</div>
+        <div class="sub"><button class="link" data-action="edit-pr">${s.best_pr ? 'Change' : 'Set your PR'}</button></div></div>`;
   return `<div class="stats">
     <div class="stat"><div class="k">Progress</div><div class="v">${st.progress}%</div>
       <div class="segs" aria-hidden="true">${segs}</div>
       <div class="sub">${st.total ? `${st.done} of ${st.total} stages` : 'Add stages to track progress'}</div></div>
-    <div class="stat"><div class="k">Best PR</div><div class="v small">${esc(prVal)}</div><div class="sub">${pr ? esc(pr.exercise_name || 'General') : 'Nothing logged'}</div></div>
+    ${prTile}
     <div class="stat"><div class="k">Last trained</div><div class="v small">${esc(relDate(s.last_trained_at))}</div><div class="sub">${s.last_trained_at ? esc(fmtDate(s.last_trained_at)) : '–'}</div></div>
   </div>`;
 }
@@ -302,7 +294,7 @@ function headerHTML(s, u) {
   return `<div class="head">
     <div class="ttl"><h2>${esc(s.name)}</h2><div class="cat">${esc(s.category || 'Uncategorized')}</div></div>
     <div class="head-actions">
-      <button class="badge ${s.status}" data-action="toggle-status" title="Switch to ${mastered ? 'Training' : 'Mastered'}">${mastered ? '✓ Mastered' : 'Training'}</button>
+      <span class="badge ${s.status}" title="Set automatically: Mastered once every stage is complete">${mastered ? '✓ Mastered' : 'Training'}</span>
       <button class="ghost" data-action="edit-skill">Edit</button>
       <button class="ghost danger" data-action="delete-skill">Delete</button>
     </div></div>`;
@@ -399,7 +391,7 @@ function cardHTML(s) {
   return `<article class="card ${s.status}" data-id="${s.id}">
     ${headerHTML(s, u)}
     ${warns.length ? `<div class="warnbar">${warns.map(w => `<span class="warn-tag" title="${esc(w.text)}">⚠ ${esc(w.text)}</span>`).join('')}</div>` : ''}
-    ${statsHTML(s)}
+    ${statsHTML(s, u)}
     ${progHTML(s, u)}
     ${exLogHTML(s, u)}
     ${notesHTML(s, u)}
@@ -408,29 +400,24 @@ function cardHTML(s) {
 
 function updateChrome() {
   const total = state.skills.length, mastered = state.skills.filter(s => s.status === 'mastered').length;
-  const shown = state.skills.filter(visible).length;
-  $('#summary').textContent = total ? `${total} ${total === 1 ? 'skill' : 'skills'}: ${total - mastered} training, ${mastered} mastered` + (shown !== total ? ` (showing ${shown})` : '') : '';
+  $('#summary').textContent = total ? `${total} ${total === 1 ? 'skill' : 'skills'}: ${total - mastered} training, ${mastered} mastered` : '';
   const empty = $('#empty');
   if (!total) {
     empty.hidden = false;
     empty.innerHTML = '<h2>No skills yet</h2><div>Start with one skill you are working toward, like a front lever or a handstand push-up.</div><button class="btn primary" data-open-add>+ Add Skill</button>';
-  } else if (!shown) {
-    empty.hidden = false;
-    empty.innerHTML = '<h2>No matches</h2><div>Try a different search or switch the status filter back to All.</div>';
   } else empty.hidden = true;
   const cats = [...new Set(state.skills.map(s => s.category).filter(Boolean))];
   $('#catList').innerHTML = cats.map(c => `<option value="${esc(c)}">`).join('');
 }
 
 function renderAll() {
-  $('#cards').innerHTML = state.skills.filter(visible).map(cardHTML).join('');
+  $('#cards').innerHTML = state.skills.map(cardHTML).join('');
   updateChrome();
 }
 
 function rerender(id, focusSel) {
   const s = getSkill(id), el = $(`.card[data-id="${id}"]`);
   if (!s) { el?.remove(); updateChrome(); return; }
-  if (!visible(s)) { el?.remove(); updateChrome(); return; }
   if (!el) { renderAll(); return; }
   const t = document.createElement('template');
   t.innerHTML = cardHTML(s).trim();
@@ -465,7 +452,7 @@ cards.addEventListener('click', e => {
 
   switch (el.dataset.action) {
     case 'cancel': u.editing.delete(el.dataset.key); rerender(sid); break;
-    case 'toggle-status': mutate('PUT', `/api/skills/${sid}`, { status: s.status === 'mastered' ? 'training' : 'mastered' }); break;
+    case 'edit-pr': edit('pr', '[data-form=pr-edit] [name=best_pr]'); break;
     case 'edit-skill': edit('s', '[name=name]'); break;
     case 'delete-skill':
       if (confirm(`Delete "${s.name}" with all of its stages, logs and notes? This cannot be undone.`))
@@ -509,6 +496,7 @@ cards.addEventListener('submit', e => {
 
   switch (kind) {
     case 'skill-edit': go('PUT', `/api/skills/${sid}`, () => done('s')); break;
+    case 'pr-edit': go('PUT', `/api/skills/${sid}`, () => done('pr')); break;
     case 'prog-add': go('POST', `/api/skills/${sid}/progressions`, () => clearDraft(u, 'prog-add'), '[data-form=prog-add] [name=name]'); break;
     case 'prog-edit': go('PUT', `/api/progressions/${id}`, () => done('p' + id)); break;
     case 'ex-add': go('POST', `/api/skills/${sid}/exercises`, () => clearDraft(u, 'ex-add'), '[data-form=ex-add] [name=name]'); break;
@@ -521,8 +509,6 @@ cards.addEventListener('submit', e => {
 });
 
 /* ====================== top bar ====================== */
-$('#search').addEventListener('input', e => { state.q = e.target.value; renderAll(); });
-$('#statusFilter').addEventListener('change', e => { state.status = e.target.value; renderAll(); });
 
 const addDlg = $('#addDlg');
 function openAdd() { $('#addForm').reset(); addDlg.showModal(); $('#addForm [name=name]').focus(); }
@@ -535,7 +521,6 @@ $('#addForm').addEventListener('submit', e => {
   run(async () => {
     const s = await api('POST', '/api/skills', d);
     addDlg.close();
-    if (!visible(s)) { state.q = ''; state.status = 'all'; $('#search').value = ''; $('#statusFilter').value = 'all'; }
     state.skills.unshift(s); renderAll();
     $(`.card[data-id="${s.id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     $(`.card[data-id="${s.id}"] [data-form=prog-add] [name=name]`)?.focus();

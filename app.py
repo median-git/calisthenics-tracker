@@ -37,7 +37,7 @@ DB_PATH = Path(os.environ.get("TRACKER_DB", BASE_DIR / "tracker.db"))
 INDEX_PATH = BASE_DIR / "index.html"
 HOST = os.environ.get("HOST", "127.0.0.1")
 MAX_BODY = 25 * 1024 * 1024  # 25 MB, plenty for a JSON backup
-BACKUP_VERSION = 1
+BACKUP_VERSION = 2
 
 
 class ApiError(Exception):
@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS skills (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     name            TEXT NOT NULL,
     category        TEXT NOT NULL DEFAULT '',
+    best_pr         TEXT NOT NULL DEFAULT '',
     status          TEXT NOT NULL DEFAULT 'training' CHECK (status IN ('training', 'mastered')),
     last_trained_at TEXT,
     created_at      TEXT NOT NULL DEFAULT (datetime('now'))
@@ -101,7 +102,7 @@ CREATE INDEX IF NOT EXISTS idx_prog_skill  ON progressions(skill_id, position);
 CREATE INDEX IF NOT EXISTS idx_ex_skill    ON exercises(skill_id);
 CREATE INDEX IF NOT EXISTS idx_logs_skill  ON workout_logs(skill_id, logged_at);
 CREATE INDEX IF NOT EXISTS idx_notes_skill ON skill_notes(skill_id);
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 """
 
 
@@ -124,6 +125,12 @@ def db():
 def init_db():
     with db() as conn:
         conn.executescript(SCHEMA)
+        # migrate databases created by v1 (no best_pr column)
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(skills)")}
+        if "best_pr" not in cols:
+            conn.execute("ALTER TABLE skills ADD COLUMN best_pr TEXT NOT NULL DEFAULT ''")
+        for r in conn.execute("SELECT id FROM skills").fetchall():
+            sync_status(conn, r["id"])
 
 
 def rows(conn, sql, args=()):
@@ -184,22 +191,10 @@ def _group(items):
     return out
 
 
-def _stats(progressions, logs):
+def _stats(progressions):
     total = len(progressions)
     done = sum(1 for p in progressions if p["completed"])
-    best = None
-    for l in logs:
-        if best is None or (l["weight"], l["amount"]) > (best["weight"], best["amount"]):
-            best = l
-    best_pr = None
-    if best:
-        best_pr = {k: best[k] for k in ("exercise_name", "weight", "amount", "unit", "sets", "logged_at")}
-    return {
-        "total": total,
-        "done": done,
-        "progress": round(100 * done / total) if total else 0,
-        "best_pr": best_pr,
-    }
+    return {"total": total, "done": done, "progress": round(100 * done / total) if total else 0}
 
 
 def load_skills(conn, skill_id=None):
@@ -224,7 +219,7 @@ def load_skills(conn, skill_id=None):
         s["exercises"] = exs.get(s["id"], [])
         s["logs"] = logs.get(s["id"], [])
         s["notes"] = notes.get(s["id"], [])
-        s["stats"] = _stats(s["progressions"], s["logs"])
+        s["stats"] = _stats(s["progressions"])
     return skills
 
 
@@ -240,6 +235,15 @@ def get_row(conn, table, row_id, label):
     if not row:
         raise ApiError(404, f"{label} not found.")
     return dict(row)
+
+
+def sync_status(conn, skill_id):
+    """Status is automatic: Mastered when every stage is done (and there is at least one), else Training."""
+    total, done = conn.execute(
+        "SELECT COUNT(*), COALESCE(SUM(completed), 0) FROM progressions WHERE skill_id = ?", (skill_id,)
+    ).fetchone()
+    status = "mastered" if total and done == total else "training"
+    conn.execute("UPDATE skills SET status = ? WHERE id = ?", (status, skill_id))
 
 
 def refresh_last_trained(conn, skill_id):
@@ -300,6 +304,7 @@ def export_all(conn):
         out.append({
             "name": s["name"],
             "category": s["category"],
+            "best_pr": s["best_pr"],
             "status": s["status"],
             "last_trained_at": s["last_trained_at"],
             "created_at": s["created_at"],
@@ -325,10 +330,10 @@ def import_all(conn, data, mode):
         if not isinstance(sk, dict):
             raise ApiError(400, "Invalid backup: each skill must be an object.")
         cur = conn.execute(
-            "INSERT INTO skills (name, category, status, created_at) VALUES (?, ?, ?, ?)",
+            "INSERT INTO skills (name, category, best_pr, created_at) VALUES (?, ?, ?, ?)",
             (clean_text(sk.get("name"), "Skill name", required=True, max_len=120),
              clean_text(sk.get("category"), "Category", max_len=60),
-             clean_choice(sk.get("status"), "Status", ("training", "mastered"), "training"),
+             clean_text(sk.get("best_pr"), "Best PR", max_len=80),
              clean_text(sk.get("created_at"), "created_at", max_len=40) or now_iso()),
         )
         sid = cur.lastrowid
@@ -350,6 +355,7 @@ def import_all(conn, data, mode):
                  clean_text(n.get("text"), "Note", required=True, max_len=1000),
                  clean_text(n.get("created_at"), "created_at", max_len=40) or now_iso()),
             )
+        sync_status(conn, sid)  # old backups may carry a manual status; it is recomputed
         refresh_last_trained(conn, sid)
         if not conn.execute("SELECT last_trained_at FROM skills WHERE id = ?", (sid,)).fetchone()[0] and sk.get("last_trained_at"):
             conn.execute("UPDATE skills SET last_trained_at = ? WHERE id = ?", (clean_date(sk["last_trained_at"]), sid))
@@ -381,10 +387,10 @@ def api_list_skills(conn, body):
 @route("POST", "/api/skills")
 def api_create_skill(conn, body):
     cur = conn.execute(
-        "INSERT INTO skills (name, category, status) VALUES (?, ?, ?)",
+        "INSERT INTO skills (name, category, best_pr) VALUES (?, ?, ?)",
         (clean_text(body.get("name"), "Skill name", required=True, max_len=120),
          clean_text(body.get("category"), "Category", max_len=60),
-         clean_choice(body.get("status"), "Status", ("training", "mastered"), "training")),
+         clean_text(body.get("best_pr"), "Best PR", max_len=80)),
     )
     return 201, full_skill(conn, cur.lastrowid)
 
@@ -393,10 +399,10 @@ def api_create_skill(conn, body):
 def api_update_skill(conn, body, sid):
     cur = get_row(conn, "skills", sid, "Skill")
     conn.execute(
-        "UPDATE skills SET name = ?, category = ?, status = ? WHERE id = ?",
+        "UPDATE skills SET name = ?, category = ?, best_pr = ? WHERE id = ?",
         (clean_text(body.get("name", cur["name"]), "Skill name", required=True, max_len=120),
          clean_text(body.get("category", cur["category"]), "Category", max_len=60),
-         clean_choice(body.get("status", cur["status"]), "Status", ("training", "mastered"), "training"),
+         clean_text(body.get("best_pr", cur["best_pr"]), "Best PR", max_len=80),
          sid),
     )
     return 200, full_skill(conn, sid)
@@ -418,6 +424,7 @@ def api_add_progression(conn, body, sid):
         "INSERT INTO progressions (skill_id, name, completed, position) VALUES (?, ?, 0, ?)",
         (sid, clean_text(body.get("name"), "Stage name", required=True, max_len=160), pos),
     )
+    sync_status(conn, sid)
     return 201, full_skill(conn, sid)
 
 
@@ -439,6 +446,7 @@ def api_update_progression(conn, body, pid):
     name = clean_text(body.get("name", cur["name"]), "Stage name", required=True, max_len=160)
     completed = 1 if body.get("completed", bool(cur["completed"])) else 0
     conn.execute("UPDATE progressions SET name = ?, completed = ? WHERE id = ?", (name, completed, pid))
+    sync_status(conn, cur["skill_id"])
     return 200, full_skill(conn, cur["skill_id"])
 
 
@@ -446,6 +454,7 @@ def api_update_progression(conn, body, pid):
 def api_delete_progression(conn, body, pid):
     cur = get_row(conn, "progressions", pid, "Stage")
     conn.execute("DELETE FROM progressions WHERE id = ?", (pid,))
+    sync_status(conn, cur["skill_id"])
     return 200, full_skill(conn, cur["skill_id"])
 
 
